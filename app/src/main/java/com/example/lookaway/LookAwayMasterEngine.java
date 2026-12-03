@@ -69,6 +69,9 @@ import android.os.VibrationEffect;
 public class LookAwayMasterEngine extends Service {
     public static final String ACTION_TUTORIAL_TARGET_SAVED = "com.example.lookaway.TUTORIAL_TARGET_SAVED";
     public static final String ACTION_TUTORIAL_TARGET_TAPPED = "com.example.lookaway.TUTORIAL_TARGET_TAPPED";
+    public static final String ACTION_ADAM_TOGGLE = "com.example.lookaway.TOGGLE_ADAM";
+    public static final String ACTION_ADAM_ON = "com.example.lookaway.ADAM_ON";
+    public static final String ACTION_ADAM_OFF = "com.example.lookaway.ADAM_OFF";
     public static final String EXTRA_TARGET_NAME = "target_name";
     public static final String EXTRA_TARGET_X = "target_x";
     public static final String EXTRA_TARGET_Y = "target_y";
@@ -111,6 +114,7 @@ public class LookAwayMasterEngine extends Service {
     private static final int REPEATED_MATCH_MASK_RADIUS_PX = 48;
     private static final int MAX_SUPPRESSED_MATCHES_PER_TEMPLATE = 4;
     private MediaProjection mediaProjection;
+    private BroadcastReceiver adamControlReceiver;
     private VirtualDisplay virtualDisplay;
     private ImageReader imageReader;
     private Thread brainThread;
@@ -208,6 +212,26 @@ public class LookAwayMasterEngine extends Service {
                 new IntentFilter("com.example.lookaway.WIDGET_RESIZE"),
                 ContextCompat.RECEIVER_NOT_EXPORTED
         );
+
+        adamControlReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                String act = intent != null ? intent.getAction() : null;
+                if (act == null) return;
+                if (ACTION_ADAM_ON.equals(act)) {
+                    handleAdamRemote(true);
+                } else if (ACTION_ADAM_OFF.equals(act)) {
+                    handleAdamRemote(false);
+                } else if (ACTION_ADAM_TOGGLE.equals(act)) {
+                    handleAdamRemote(!isScanning);
+                }
+            }
+        };
+        IntentFilter adamFilter = new IntentFilter();
+        adamFilter.addAction(ACTION_ADAM_TOGGLE);
+        adamFilter.addAction(ACTION_ADAM_ON);
+        adamFilter.addAction(ACTION_ADAM_OFF);
+        ContextCompat.registerReceiver(this, adamControlReceiver, adamFilter, ContextCompat.RECEIVER_EXPORTED);
 
         screenStateReceiver = new BroadcastReceiver() {
             @Override
@@ -357,6 +381,24 @@ public class LookAwayMasterEngine extends Service {
         }
 
         return builder.build();
+    }
+
+    private void handleAdamRemote(boolean wantOn) {
+        if (wantOn) {
+            if (isScanning || isDeviceAsleep) return;
+            if (mediaProjection == null) {
+                Log.w("LookAway", "ADAM remote ON ignored: no projection session");
+                uiHandler.post(() -> Toast.makeText(this, "ADAM sin sesion de captura. Toca el ojo para autorizar.", Toast.LENGTH_SHORT).show());
+                return;
+            }
+            Log.d("LookAway", "SCAN_START requested_by_remote");
+            isScanning = true;
+            startAutomationBrain(false);
+        } else {
+            if (!isScanning) return;
+            Log.d("LookAway", "SCAN_STOP requested_by_remote");
+            stopAutomationBrain();
+        }
     }
 
     public void triggerScannerFromShield() {
@@ -1819,6 +1861,7 @@ public class LookAwayMasterEngine extends Service {
 
         if (screenStateReceiver != null) { try { unregisterReceiver(screenStateReceiver); } catch (Exception ignored) {} }
         if (resizeReceiver != null) { try { unregisterReceiver(resizeReceiver); } catch (Exception ignored) {} }
+        if (adamControlReceiver != null) { try { unregisterReceiver(adamControlReceiver); } catch (Exception ignored) {} }
 
         if (mDisplayManager != null && mDisplayListener != null) { try { mDisplayManager.unregisterDisplayListener(mDisplayListener); } catch (Exception ignored) {} }
 
