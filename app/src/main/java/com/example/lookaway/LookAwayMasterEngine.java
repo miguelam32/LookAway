@@ -1541,6 +1541,27 @@ public class LookAwayMasterEngine extends Service {
                 break;
             }
 
+            org.opencv.core.Rect patchRect = new org.opencv.core.Rect(
+                    (int) mmr.maxLoc.x, (int) mmr.maxLoc.y,
+                    template.grayMat.cols(), template.grayMat.rows());
+            Mat patchMat = new Mat(slice, patchRect);
+            org.opencv.core.MatOfDouble pMean = new org.opencv.core.MatOfDouble();
+            org.opencv.core.MatOfDouble pStd = new org.opencv.core.MatOfDouble();
+            org.opencv.core.MatOfDouble tMean = new org.opencv.core.MatOfDouble();
+            org.opencv.core.MatOfDouble tStd = new org.opencv.core.MatOfDouble();
+            Core.meanStdDev(patchMat, pMean, pStd);
+            Core.meanStdDev(template.grayMat, tMean, tStd);
+            double patchStdVal = pStd.get(0, 0)[0];
+            double templStdVal = tStd.get(0, 0)[0];
+            patchMat.release();
+            pMean.release(); pStd.release(); tMean.release(); tStd.release();
+            if (patchStdVal < templStdVal * 0.5) {
+                Log.d("LookAway", "FLAT_MATCH_REJECTED name=" + template.name +
+                        " score=" + mmr.maxVal + " patchStd=" + patchStdVal + " templStd=" + templStdVal);
+                maskSuppressedMatch(result, (int) mmr.maxLoc.x, (int) mmr.maxLoc.y);
+                continue;
+            }
+
             int clickX = (int)(mmr.maxLoc.x + template.grayMat.cols() / 2.0) + xOffset;
             int clickY = (int)(mmr.maxLoc.y + template.grayMat.rows() / 2.0) + yOffset;
 
