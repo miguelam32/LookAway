@@ -139,6 +139,7 @@ public class LookAwayMasterEngine extends Service {
     private final Runnable autoStopRunnable = () -> stopAutomationBrain(true);
 
     private double currentMatchThreshold = 0.85;
+    private final java.util.HashMap<String, Long> dbgLastLog = new java.util.HashMap<>();
 
     private int screenWidth, screenHeight, screenDensity;
     private List<ImageLibrary.Template> targetTemplates;
@@ -1537,6 +1538,19 @@ public class LookAwayMasterEngine extends Service {
 
         for (int attempt = 0; attempt < MAX_SUPPRESSED_MATCHES_PER_TEMPLATE; attempt++) {
             Core.MinMaxLocResult mmr = Core.minMaxLoc(result);
+            if (attempt == 0) {
+                long nowDbg = System.currentTimeMillis();
+                Long lastDbg = dbgLastLog.get(template.name);
+                if (lastDbg == null || nowDbg - lastDbg > 1000) {
+                    dbgLastLog.put(template.name, nowDbg);
+                    Log.d("LookAway", "SCORE_DBG name=" + template.name +
+                            " best=" + mmr.maxVal +
+                            " thr=" + currentMatchThreshold +
+                            " at=" + (int) mmr.maxLoc.x + "," + (int) (mmr.maxLoc.y + yOffset) +
+                            " slice=" + slice.cols() + "x" + slice.rows() +
+                            " tpl=" + template.grayMat.cols() + "x" + template.grayMat.rows());
+                }
+            }
             if (mmr.maxVal < currentMatchThreshold) {
                 break;
             }
