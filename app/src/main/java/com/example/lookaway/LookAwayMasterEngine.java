@@ -1346,7 +1346,7 @@ public class LookAwayMasterEngine extends Service {
                     }
 
                     SharedPreferences prefs = getSharedPreferences("LookAwayPrefs", MODE_PRIVATE);
-                    currentMatchThreshold = prefs.getInt("match_accuracy", 35) / 100.0;
+                    currentMatchThreshold = Math.max(0.70, prefs.getInt("match_accuracy", 80) / 100.0);
 
                     captureAndAnalyzeFrame();
 
