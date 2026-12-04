@@ -140,6 +140,38 @@ public class LookAwayMasterEngine extends Service {
 
     private double currentMatchThreshold = 0.85;
     private final java.util.HashMap<String, Long> dbgLastLog = new java.util.HashMap<>();
+    private final StringBuilder dbgLines = new StringBuilder();
+    private int dbgLineCount = 0;
+    private long dbgToastLast = 0;
+    private android.widget.Toast dbgToastObj = null;
+
+    private synchronized void dbgAppend(String line) {
+        if (dbgLineCount >= 8) return;
+        dbgLines.append(line).append("\n");
+        dbgLineCount++;
+    }
+
+    private synchronized void dbgReset() {
+        dbgLines.setLength(0);
+        dbgLineCount = 0;
+    }
+
+    private void dbgFlush() {
+        final String msg;
+        synchronized (this) {
+            long now = System.currentTimeMillis();
+            if (now - dbgToastLast < 1500) return;
+            dbgToastLast = now;
+            msg = dbgLines.toString();
+        }
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            try {
+                if (dbgToastObj != null) dbgToastObj.cancel();
+                dbgToastObj = android.widget.Toast.makeText(getApplicationContext(), msg, android.widget.Toast.LENGTH_LONG);
+                dbgToastObj.show();
+            } catch (Exception ignored) {}
+        });
+    }
 
     private int screenWidth, screenHeight, screenDensity;
     private List<ImageLibrary.Template> targetTemplates;
@@ -1347,7 +1379,7 @@ public class LookAwayMasterEngine extends Service {
                     }
 
                     SharedPreferences prefs = getSharedPreferences("LookAwayPrefs", MODE_PRIVATE);
-                    currentMatchThreshold = Math.max(0.70, prefs.getInt("match_accuracy", 80) / 100.0);
+                    currentMatchThreshold = Math.max(0.50, prefs.getInt("match_accuracy", 80) / 100.0);
 
                     captureAndAnalyzeFrame();
 
@@ -1496,6 +1528,12 @@ public class LookAwayMasterEngine extends Service {
         int height = grayScreen.rows();
         int marginHeight = (int) (height * marginPercentage);
 
+        dbgReset();
+        dbgAppend("scr=" + width + "x" + height + " luz=" + (int) Core.mean(grayScreen).val[0] +
+                " roi=" + roiMode + " margen=" + marginHeight + "px tpl=" +
+                (targetTemplates == null ? -1 : targetTemplates.size()) +
+                " thr=" + currentMatchThreshold);
+
         boolean clickFound = false;
 
         if (roiMode == 1 || roiMode == 0) {
@@ -1513,6 +1551,7 @@ public class LookAwayMasterEngine extends Service {
             botSlice.release();
         }
 
+        dbgFlush();
         grayScreen.release();
     }
 
@@ -1525,6 +1564,9 @@ public class LookAwayMasterEngine extends Service {
             if (template.grayMat == null || template.grayMat.empty()) {
                 continue;
             }
+            if (!(template.grayMat.cols() <= slice.cols() && template.grayMat.rows() <= slice.rows())) {
+                dbgAppend(template.name + " MAS GRANDE QUE LA ZONA " + template.grayMat.cols() + "x" + template.grayMat.rows());
+            }
             if (template.grayMat.cols() <= slice.cols() && template.grayMat.rows() <= slice.rows()) {
                 if (scanAndClick(slice, template, xOffset, yOffset)) return true;
             }
@@ -1535,6 +1577,12 @@ public class LookAwayMasterEngine extends Service {
     private boolean scanAndClick(Mat slice, ImageLibrary.Template template, int xOffset, int yOffset) {
         Mat result = new Mat();
         Imgproc.matchTemplate(slice, template.grayMat, result, Imgproc.TM_CCOEFF_NORMED);
+        {
+            Core.MinMaxLocResult dbgM = Core.minMaxLoc(result);
+            dbgAppend(template.name + " best=" + String.format(java.util.Locale.US, "%.2f", dbgM.maxVal) +
+                    " @" + (int) dbgM.maxLoc.x + "," + (int) (dbgM.maxLoc.y + yOffset) +
+                    " tpl=" + template.grayMat.cols() + "x" + template.grayMat.rows());
+        }
 
         for (int attempt = 0; attempt < MAX_SUPPRESSED_MATCHES_PER_TEMPLATE; attempt++) {
             Core.MinMaxLocResult mmr = Core.minMaxLoc(result);
@@ -1599,6 +1647,7 @@ public class LookAwayMasterEngine extends Service {
                 shieldService.extendStorefrontRecovery();
             }
 
+            dbgAppend("TAP " + template.name + " " + clickX + "," + clickY + " s=" + String.format(java.util.Locale.US, "%.2f", mmr.maxVal));
             hasTappedDuringSession = true;
             recordAcceptedTargetTap(template, clickX, clickY);
             Intent tappedIntent = new Intent(ACTION_TUTORIAL_TARGET_TAPPED);
